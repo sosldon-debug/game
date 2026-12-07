@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Money Cases & Upgrader</title>
+    <script src="https://telegram.org"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        body { background-color: #12141c; color: #ffffff; padding: 14px; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        
+        .header { width: 100%; max-width: 480px; display: flex; justify-content: space-between; align-items: center; background: #1c1f2b; padding: 12px 16px; border-radius: 14px; margin-bottom: 12px; border: 1px solid #2a2f42; }
+        .user-info { font-weight: 600; font-size: 15px; color: #b0b7c6; }
+        .balance { background: #262b3d; padding: 6px 14px; border-radius: 10px; font-weight: 800; color: #4ade80; font-size: 17px; }
+
+        .tabs { width: 100%; max-width: 480px; display: flex; gap: 8px; margin-bottom: 14px; }
+        .tab-btn { flex: 1; padding: 11px; border: none; border-radius: 12px; background: #1c1f2b; color: #94a3b8; font-weight: 700; font-size: 14px; cursor: pointer; border: 1px solid #2a2f42; transition: 0.2s; }
+        .tab-btn.active { background: #22c55e; color: #0f172a; border-color: #4ade80; }
+
+        .section { width: 100%; max-width: 480px; display: none; flex-direction: column; align-items: center; }
+        .section.active { display: flex; }
+
+        .cases-grid { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+        .case-tab { background: #1c1f2b; border: 2px solid #2a2f42; border-radius: 12px; padding: 10px 6px; text-align: center; cursor: pointer; transition: 0.2s; }
+        .case-tab.active { border-color: #4ade80; background: #1e2923; }
+        .case-tab-icon { font-size: 26px; margin-bottom: 4px; }
+        .case-tab-name { font-size: 12px; font-weight: 700; color: #e2e8f0; }
+        .case-tab-price { font-size: 12px; font-weight: 700; color: #ffd166; margin-top: 2px; }
+
+        .roulette-wrapper { position: relative; width: 100%; height: 138px; background: #181b26; border-radius: 16px; overflow: hidden; border: 2px solid #2e344b; margin-bottom: 16px; box-shadow: inset 0 0 20px rgba(0,0,0,0.6); }
+        .pointer { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; background: #ff4757; z-index: 10; transform: translateX(-50%); box-shadow: 0 0 10px #ff4757; }
+        .tape { display: flex; height: 100%; align-items: center; will-change: transform; }
+        
+        .item-card { min-width: 112px; height: 114px; margin: 0 4px; background: #222636; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px; text-align: center; border-bottom: 4px solid #555; flex-shrink: 0; }
+        .item-icon { font-size: 36px; margin-bottom: 4px; }
+        .item-amount { font-size: 15px; font-weight: 800; color: #ffffff; }
+        .item-label { font-size: 10px; color: #94a3b8; margin-top: 2px; text-transform: uppercase; }
+
+        .low { border-bottom-color: #64748b; }
+        .mid { border-bottom-color: #3b82f6; }
+        .high { border-bottom-color: #a855f7; }
+        .jackpot { border-bottom-color: #eab308; background: linear-gradient(180deg, #222636 0%, #3b3117 100%); }
+
+        .btn { width: 100%; padding: 15px; border: none; border-radius: 14px; font-size: 16px; font-weight: 800; cursor: pointer; transition: 0.2s; color: #0f172a; background: linear-gradient(135deg, #4ade80, #22c55e); box-shadow: 0 4px 15px rgba(34, 197, 94, 0.35); }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn:active:not(:disabled) { transform: scale(0.98); }
+
+        .result-box { margin-top: 14px; text-align: center; min-height: 26px; font-size: 16px; font-weight: 700; }
+
+        .wheel-box { position: relative; width: 164px; height: 164px; display: flex; align-items: center; justify-content: center; margin: 6px 0 16px; }
+        .wheel-circle { width: 154px; height: 154px; border-radius: 50%; background: conic-gradient(#22c55e 0deg 180deg, #262b3d 180deg 360deg); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 24px rgba(0,0,0,0.6); border: 4px solid #1c1f2b; }
+        .wheel-inner { width: 112px; height: 112px; border-radius: 50%; background: #12141c; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .chance-text { font-size: 22px; font-weight: 800; color: #ffffff; }
+        .win-preview { font-size: 12px; font-weight: 700; color: #4ade80; margin-top: 2px; }
+
+        .spinner-arm { position: absolute; inset: 0; will-change: transform; }
+        .spinner-needle { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 16px solid #ff4757; filter: drop-shadow(0 0 5px #ff4757); }
+
+        .upg-controls { width: 100%; background: #1c1f2b; padding: 12px; border-radius: 14px; border: 1px solid #2a2f42; margin-bottom: 14px; }
+        .control-label { font-size: 12px; color: #94a3b8; font-weight: 600; margin-bottom: 6px; display: flex; justify-content: space-between; }
+        .bet-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+        .mult-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+        .chip-btn { background: #262b3d; border: 1px solid #353c54; color: #e2e8f0; padding: 8px 4px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .chip-btn.active { background: #2563eb; border-color: #60a5fa; color: #ffffff; }
+
+        .bonus-btn { margin-top: 18px; background: #1c1f2b; border: 1px solid #2e344b; color: #94a3b8; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="user-info" id="username">Игрок</div>
+        <div class="balance">$ <span id="balance">1000</span></div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" id="tabCases" onclick="switchTab('cases')">💼 Кейсы</button>
+        <button class="tab-btn" id="tabUpgrade" onclick="switchTab('upgrade')">⚡ Апгрейдер</button>
+    </div>
+
+    <div class="section active" id="sectionCases">
+        <div class="cases-grid">
+            <div class="case-tab active" id="case0" onclick="selectCase(0)">
+                <div class="case-tab-icon">💼</div>
+                <div class="case-tab-name">Старт</div>
+                <div class="case-tab-price">$ 100</div>
+            </div>
+            <div class="case-tab" id="case1" onclick="selectCase(1)">
+                <div class="case-tab-icon">💰</div>
+                <div class="case-tab-name">Бизнес</div>
+                <div class="case-tab-price">$ 500</div>
+            </div>
+            <div class="case-tab" id="case2" onclick="selectCase(2)">
+                <div class="case-tab-icon">🏦</div>
+                <div class="case-tab-name">Олигарх</div>
+                <div class="case-tab-price">$ 2000</div>
+            </div>
+        </div>
+
+        <div class="roulette-wrapper">
+            <div class="pointer"></div>
+            <div class="tape" id="tape"></div>
+        </div>
+
+        <button class="btn" id="openBtn" onclick="openCase()">Открыть за $ 100</button>
+        <div class="result-box" id="caseResult"></div>
+    </div>
+
+    <div class="section" id="sectionUpgrade">
+        <div class="wheel-box">
+            <div class="wheel-circle" id="wheelCircle">
+                <div class="wheel-inner">
+                    <div class="chance-text" id="chanceText">60%</div>
+                    <div class="win-preview">Цель: $ <span id="targetWinText">150</span></div>
+                </div>
+            </div>
+            <div class="spinner-arm" id="spinnerArm">
+                <div class="spinner-needle"></div>
+            </div>
+        </div>
+
+        <div class="upg-controls">
+            <div class="control-label">
+                <span>Сумма ставки:</span>
+                <b style="color:#ffd166">$ <span id="betDisplay">100</span></b>
+            </div>
+            <div class="bet-row">
+                <button class="chip-btn active" onclick="setBet(100, this)">$ 100</button>
+                <button class="chip-btn" onclick="setBet(250, this)">$ 250</button>
+                <button class="chip-btn" onclick="setBet(500, this)">$ 500</button>
+                <button class="chip-btn" onclick="setBet('all', this)">Ва-банк</button>
+            </div>
+
+            <div class="control-label">
+                <span>Множитель выигрыша:</span>
+                <b style="color:#4ade80">x<span id="multDisplay">1.5</span></b>
+            </div>
+            <div class="mult-row">
+                <button class="chip-btn active" onclick="setMult(1.5, this)">x1.5</button>
+                <button class="chip-btn" onclick="setMult(2, this)">x2</button>
+                <button class="chip-btn" onclick="setMult(3, this)">x3</button>
+                <button class="chip-btn" onclick="setMult(5, this)">x5</button>
+                <button class="chip-btn" onclick="setMult(10, this)">x10</button>
+            </div>
+        </div>
+
+        <button class="btn" id="upgradeBtn" onclick="runUpgrade()">Апгрейд $ 100 → $ 150</button>
+        <div class="result-box" id="upgradeResult"></div>
+    </div>
+
+    <button class="bonus-btn" onclick="addFreeMoney()">+ Пополнить баланс ($ 500)</button>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+            document.getElementById('username').innerText = tg.initDataUnsafe.user.first_name;
+        }
+
+        const casesData = [
+            {
+                price: 100,
+                drops: [
+                    { amount: 25, icon: "🪙", label: "Мелочь", rarity: "low", weight: 45 },
+                    { amount: 60, icon: "💵", label: "Купюра", rarity: "low", weight: 30 },
+                    { amount: 150, icon: "💴", label: "Пачка", rarity: "mid", weight: 16 },
+                    { amount: 350, icon: "💰", label: "Мешок", rarity: "high", weight: 7 },
+                    { amount: 1000, icon: "💎", label: "Джекпот", rarity: "jackpot", weight: 2 }
+                ]
+            },
+            {
+                price: 500,
+                drops: [
+                    { amount: 150, icon: "💵", label: "Купюры", rarity: "low", weight: 45 },
+                    { amount: 300, icon: "💴", label: "Пачка", rarity: "low", weight: 30 },
+                    { amount: 750, icon: "💶", label: "Котлета", rarity: "mid", weight: 16 },
+                    { amount: 1800, icon: "💰", label: "Сейф", rarity: "high", weight: 7 },
+                    { amount: 5000, icon: "👑", label: "Джекпот", rarity: "jackpot", weight: 2 }
+                ]
+            },
+            {
+                price: 2000,
+                drops: [
+                    { amount: 600, icon: "💴", label: "Пачка", rarity: "low", weight: 45 },
+                    { amount: 1200, icon: "💶", label: "Котлета", rarity: "low", weight: 30 },
+                    { amount: 3000, icon: "💰", label: "Мешок", rarity: "mid", weight: 16 },
+                    { amount: 7500, icon: "🪙", label: "Слитки", rarity: "high", weight: 7 },
+                    { amount: 25000, icon: "🏦", label: "Джекпот", rarity: "jackpot", weight: 2 }
+                ]
+            }
+        ];
+
+        let balance = parseInt(localStorage.getItem('money_upg_balance')) || 1000;
+        let currentCaseIdx = 0;
+        let isBusy = false;
+
+        let betMode = 100;
+        let currentBet = 100;
+        let currentMult = 1.5;
+        let currentChance = 60;
+
+        function saveBalance() {
+            localStorage.setItem('money_upg_balance', balance);
+            document.getElementById('balance').innerText = balance;
+            updateUpgradeUI();
+        }
+
+        function switchTab(tab) {
+            if (isBusy) return;
+            document.getElementById('tabCases').classList.toggle('active', tab === 'cases');
+            document.getElementById('tabUpgrade').classList.toggle('active', tab === 'upgrade');
+            document.getElementById('sectionCases').classList.toggle('active', tab === 'cases');
+            document.getElementById('sectionUpgrade').classList.toggle('active', tab === 'upgrade');
+            if (tab === 'upgrade') updateUpgradeUI();
+        }
+
+        function addFreeMoney() {
+            if (isBusy) return;
+            balance += 500;
+            saveBalance();
+            if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+        }
+
+        function selectCase(idx) {
+            if (isBusy) return;
+            currentCaseIdx = idx;
+            document.querySelectorAll('.case-tab').forEach((el, i) => el.classList.toggle('active', i === idx));
+            document.getElementById('openBtn').innerText = 'Открыть за $ ' + casesData[idx].price;
+            document.getElementById('caseResult').innerHTML = '';
+            initTape();
+        }
+
+        function getRandomDrop() {
+            const drops = casesData[currentCaseIdx].drops;
+            const totalWeight = drops.reduce((sum, item) => sum + item.weight, 0);
+            let rand = Math.random() * totalWeight;
+            for (let item of drops) {
+                if (rand < item.weight) return item;
+                rand -= item.weight;
+            }
+            return drops[0];
+        }
+
+        function createCardHTML(item) {
+            return '<div class="item-card ' + item.rarity + '">' +
+                '<div class="item-icon">' + item.icon + '</div>' +
+                '<div class="item-amount">$ ' + item.amount + '</div>' +
+                '<div class="item-label">' + item.label + '</div>' +
+            '</div>';
+        }
+
+        function initTape() {
+            const tape = document.getElementById('tape');
+            tape.style.transition = 'none';
+            tape.style.transform = 'translateX(0px)';
+            let html = '';
+            for (let i = 0; i < 60; i++) html += createCardHTML(getRandomDrop());
+            tape.innerHTML = html;
+        }
+
+        function openCase() {
+            if (isBusy) return;
+            const currentCase = casesData[currentCaseIdx];
+            if (balance < currentCase.price) {
+                document.getElementById('caseResult').innerHTML = '<span style="color:#ff4757">Не хватает денег! Пополни баланс ниже.</span>';
+                return;
+            }
+
+            balance -= currentCase.price;
+            saveBalance();
+            isBusy = true;
+            document.getElementById('openBtn').disabled = true;
+            document.getElementById('caseResult').innerHTML = '';
+
+            const tape = document.getElementById('tape');
+            const CARD_WIDTH = 120;
+            const WIN_INDEX = 45;
+
+            tape.style.transition = 'none';
+            tape.style.transform = 'translateX(0px)';
+
+            const wonItem = getRandomDrop();
+            let html = '';
+            for (let i = 0; i < 60; i++) html += createCardHTML(i === WIN_INDEX ? wonItem : getRandomDrop());
+            tape.innerHTML = html;
+
+            setTimeout(() => {
+                const wrapperWidth = document.querySelector('.roulette-wrapper').offsetWidth;
+                const randomOffset = Math.floor(Math.random() * 60) - 30;
+                const targetX = (WIN_INDEX * CARD_WIDTH) - (wrapperWidth / 2) + (CARD_WIDTH / 2) + randomOffset;
+
+                tape.style.transition = 'transform 4.2s cubic-bezier(0.12, 0.85, 0.15, 1)';
+                tape.style.transform = 'translateX(-' + targetX + 'px)';
+
+                if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+
+                setTimeout(() => {
+                    isBusy = false;
+                    document.getElementById('openBtn').disabled = false;
+                    balance += wonItem.amount;
+                    saveBalance();
+                    document.getElementById('caseResult').innerHTML = '<span style="color:#4ade80">Выигрыш: +$ ' + wonItem.amount + '!</span>';
+                    if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                }, 4300);
+            }, 50);
+        }
+
+        function setBet(val, btn) {
+            if (isBusy) return;
+            betMode = val;
+            document.querySelectorAll('.bet-row .chip-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            updateUpgradeUI();
+        }
+
+        function setMult(mult, btn) {
+            if (isBusy) return;
+            currentMult = mult;
+            document.querySelectorAll('.mult-row .chip-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            updateUpgradeUI();
+        }
+
+        function updateUpgradeUI() {
+            currentBet = (betMode === 'all') ? balance : betMode;
+            const targetWin = Math.round(currentBet * currentMult);
+            currentChance = parseFloat((90 / currentMult).toFixed(1));
+            const deg = (currentChance / 100) * 360;
+
+            document.getElementById('betDisplay').innerText = currentBet;
+            document.getElementById('multDisplay').innerText = currentMult;
+            document.getElementById('chanceText').innerText = currentChance + '%';
+            document.getElementById('targetWinText').innerText = targetWin;
+            document.getElementById('wheelCircle').style.background = 'conic-gradient(#22c55e 0deg ' + deg + 'deg, #262b3d ' + deg + 'deg 360deg)';
+
+            const upgBtn = document.getElementById('upgradeBtn');
+            if (currentBet <= 0 || balance < currentBet) {
+                upgBtn.disabled = true;
+                upgBtn.innerText = 'Недостаточно средств ($ ' + currentBet + ')';
+            } else {
+                upgBtn.disabled = false;
+                upgBtn.innerText = 'Апгрейд $ ' + currentBet + ' → $ ' + targetWin;
+            }
+        }
+
+        function runUpgrade() {
+            if (isBusy || currentBet <= 0 || balance < currentBet) return;
+
+            const stake = currentBet;
+            const prize = Math.round(stake * currentMult);
+            balance -= stake;
+            saveBalance();
+
+            isBusy = true;
+            document.getElementById('upgradeBtn').disabled = true;
+            document.getElementById('upgradeResult').innerHTML = '';
+
+            const arm = document.getElementById('spinnerArm');
+            arm.style.transition = 'none';
+            arm.style.transform = 'rotate(0deg)';
+
+            const isWin = (Math.random() * 100) <= currentChance;
+            const winDegLimit = (currentChance / 100) * 360;
+            let stopAngle = isWin
+                ? (4 + Math.random() * Math.max(1, winDegLimit - 8))
+                : (winDegLimit + 4 + Math.random() * Math.max(1, (360 - winDegLimit) - 8));
+
+            const totalRotation = 360 * 5 + stopAngle;
+
+            setTimeout(() => {
+                arm.style.transition = 'transform 3.5s cubic-bezier(0.15, 0.85, 0.2, 1)';
+                arm.style.transform = 'rotate(' + totalRotation + 'deg)';
+
+                if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+
+                setTimeout(() => {
+                    isBusy = false;
+                    if (isWin) {
+                        balance += prize;
+                        document.getElementById('upgradeResult').innerHTML = '<span style="color:#4ade80">Успех! Выигрыш +$ ' + prize + '!</span>';
+                        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                    } else {
+                        document.getElementById('upgradeResult').innerHTML = '<span style="color:#ff4757">Неудача! Ставка $ ' + stake + ' сгорела.</span>';
+                        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+                    }
+                    saveBalance();
+                }, 3600);
+            }, 50);
+        }
+
+        saveBalance();
+        initTape();
+    </script>
+</body>
+</html>
